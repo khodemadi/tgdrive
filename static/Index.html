@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>درایو تلگرام</title>
+<link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet">
+<style>
+:root{
+  --bg:#eef2f5; --surface:#fff; --ink:#14202b; --muted:#6b7a88; --line:#dbe3ea;
+  --accent:#1f8fcf; --accent-ink:#fff; --danger:#c8453b;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#0f161c; --surface:#17212a; --ink:#e7eef4; --muted:#8fa0af; --line:#27343f; --accent:#3aa7e3; --accent-ink:#06141d; --danger:#ef6f64}
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Vazirmatn,system-ui,sans-serif;line-height:1.7}
+header{position:sticky;top:0;z-index:5;background:var(--bg);padding:14px 16px 10px;border-bottom:1px solid var(--line)}
+.bar{max-width:760px;margin:auto;display:flex;gap:10px;align-items:center}
+h1{font-size:18px;margin:0;flex:1;font-weight:700}
+input[type=search]{width:100%;max-width:760px;display:block;margin:10px auto 0;padding:9px 14px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font:inherit}
+button{font:inherit;cursor:pointer;border:0;border-radius:10px;padding:8px 16px;background:var(--accent);color:var(--accent-ink);font-weight:600}
+button.ghost{background:transparent;color:var(--muted);padding:6px 10px;font-weight:500}
+button.ghost:hover{color:var(--ink)}
+button.ghost.del:hover{color:var(--danger)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+main{max-width:760px;margin:auto;padding:12px 16px 90px}
+#drop{border:2px dashed var(--line);border-radius:14px;padding:18px;text-align:center;color:var(--muted);margin-bottom:14px}
+#drop.over{border-color:var(--accent);color:var(--accent)}
+.row{display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px}
+.ext{flex:none;width:44px;height:44px;border-radius:10px;display:grid;place-items:center;font-size:11px;font-weight:700;direction:ltr;color:#fff;background:var(--c,#6b7a88)}
+.info{flex:1;min-width:0}
+.name{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;direction:auto;text-align:start}
+.meta{font-size:12px;color:var(--muted)}
+.prog{height:4px;background:var(--line);border-radius:2px;margin-top:6px;overflow:hidden}
+.prog i{display:block;height:100%;width:0;background:var(--accent);transition:width .15s}
+.empty{text-align:center;color:var(--muted);padding:40px 0}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:10px;opacity:0;pointer-events:none;transition:opacity .2s}
+#toast.show{opacity:1}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <h1>درایو تلگرام</h1>
+    <button id="pick">آپلود فایل</button>
+    <input id="file" type="file" multiple hidden>
+  </div>
+  <input id="q" type="search" placeholder="جستجوی فایل…">
+</header>
+<main>
+  <div id="drop">فایل‌ها را اینجا رها کن یا «آپلود فایل» را بزن</div>
+  <div id="list"></div>
+</main>
+<div id="toast" role="status"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const COLORS = {pdf:'#d64545',doc:'#2b6cb0',docx:'#2b6cb0',xls:'#2f855a',xlsx:'#2f855a',zip:'#b7791f',rar:'#b7791f',
+  mp4:'#805ad5',mkv:'#805ad5',mp3:'#d53f8c',jpg:'#dd6b20',jpeg:'#dd6b20',png:'#dd6b20',txt:'#4a5568',apk:'#38a169'};
+let files = [];
+
+const fmtSize = n => n<1024?n+' B':n<1048576?(n/1024).toFixed(1)+' KB':n<1073741824?(n/1048576).toFixed(1)+' MB':(n/1073741824).toFixed(2)+' GB';
+const fmtDate = d => new Date(d).toLocaleDateString('fa-IR',{year:'numeric',month:'short',day:'numeric'});
+const ext = n => (n.includes('.')?n.split('.').pop():'file').slice(0,4).toUpperCase();
+function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('show'),2500)}
+const esc = s => s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+function render(){
+  const q = $('#q').value.trim().toLowerCase();
+  const items = files.filter(f=>f.name.toLowerCase().includes(q));
+  $('#list').innerHTML = items.length ? items.map(f=>`
+    <div class="row">
+      <div class="ext" style="--c:${COLORS[ext(f.name).toLowerCase()]||''}">${esc(ext(f.name))}</div>
+      <div class="info"><div class="name">${esc(f.name)}</div><div class="meta">${fmtSize(f.size)} · ${fmtDate(f.date)}</div></div>
+      <a href="/api/files/${f.id}/download"><button class="ghost" type="button">دانلود</button></a>
+      <button class="ghost del" data-id="${f.id}">حذف</button>
+    </div>`).join('') : `<div class="empty">${files.length?'فایلی با این نام پیدا نشد':'هنوز فایلی نداری. اولین فایل را آپلود کن.'}</div>`;
+}
+
+async function load(){
+  try{
+    const r = await fetch('/api/files'); if(!r.ok) throw 0;
+    files = await r.json(); render();
+  }catch{ toast('دریافت لیست فایل‌ها ناموفق بود'); }
+}
+
+function upload(file){
+  const row = document.createElement('div'); row.className='row';
+  row.innerHTML = `<div class="ext">↑</div><div class="info"><div class="name">${esc(file.name)}</div><div class="meta">در حال آپلود…</div><div class="prog"><i></i></div></div>`;
+  $('#list').prepend(row);
+  return new Promise(res=>{
+    const x = new XMLHttpRequest(), fd = new FormData(); fd.append('file',file);
+    x.open('POST','/api/upload');
+    x.upload.onprogress = e => { if(e.lengthComputable) row.querySelector('i').style.width = (e.loaded/e.total*100)+'%'; };
+    x.onload = () => {
+      if(x.status===200){ files.unshift(JSON.parse(x.responseText)); toast('آپلود شد: '+file.name); }
+      else toast('آپلود ناموفق بود: '+file.name);
+      row.remove(); render(); res();
+    };
+    x.onerror = () => { toast('خطای شبکه'); row.remove(); res(); };
+    row.querySelector('.meta').textContent = 'آپلود به سرور… (بعد از ۱۰۰٪ ارسال به تلگرام انجام می‌شود)';
+    x.send(fd);
+  });
+}
+async function uploadAll(list){ for(const f of list) await upload(f); }
+
+$('#pick').onclick = () => $('#file').click();
+$('#file').onchange = e => { uploadAll([...e.target.files]); e.target.value=''; };
+$('#q').oninput = render;
+$('#list').onclick = async e => {
+  const b = e.target.closest('.del'); if(!b) return;
+  const f = files.find(x=>x.id==b.dataset.id);
+  if(!confirm(`«${f.name}» برای همیشه از کانال حذف شود؟`)) return;
+  const r = await fetch('/api/files/'+f.id,{method:'DELETE'});
+  if(r.ok){ files = files.filter(x=>x.id!=f.id); render(); toast('حذف شد'); } else toast('حذف ناموفق بود');
+};
+const drop = $('#drop');
+['dragenter','dragover'].forEach(t=>document.addEventListener(t,e=>{e.preventDefault();drop.classList.add('over')}));
+['dragleave','drop'].forEach(t=>document.addEventListener(t,e=>{e.preventDefault();drop.classList.remove('over')}));
+document.addEventListener('drop',e=>uploadAll([...e.dataTransfer.files]));
+
+load();
+</script>
+</body>
+</html>
